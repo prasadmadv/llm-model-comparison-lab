@@ -9,7 +9,7 @@ version = "0.1.0"
 description = "A lightweight CLI tool to compare LLM models."
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["openai>=1.66.0"]
+dependencies = ["openai>=1.66.0", "google-genai>=1.0.0"]
 
 [project.optional-dependencies]
 dev = [

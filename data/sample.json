@@ -1,0 +1,14 @@
+[
+  {
+    "id": "factual-explanation",
+    "prompt": "Why does the Moon appear to change shape during the month?"
+  },
+  {
+    "id": "rewrite-sentence",
+    "prompt": "Rewrite this sentence to be clearer: The team made a report about the project."
+  },
+  {
+    "id": "simple-reasoning",
+    "prompt": "A box has 4 red balls and 3 blue balls. How many balls are in the box?"
+  }
+]

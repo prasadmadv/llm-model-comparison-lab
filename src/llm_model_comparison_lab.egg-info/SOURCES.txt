@@ -1,0 +1,11 @@
+README.md
+pyproject.toml
+src/llm_compare/__init__.py
+src/llm_compare/cli.py
+src/llm_model_comparison_lab.egg-info/PKG-INFO
+src/llm_model_comparison_lab.egg-info/SOURCES.txt
+src/llm_model_comparison_lab.egg-info/dependency_links.txt
+src/llm_model_comparison_lab.egg-info/entry_points.txt
+src/llm_model_comparison_lab.egg-info/requires.txt
+src/llm_model_comparison_lab.egg-info/top_level.txt
+tests/test_cli.py

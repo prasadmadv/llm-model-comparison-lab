@@ -6,6 +6,7 @@ import pytest
 
 from llm_compare import runner
 from llm_compare.dataset import TestCase as DatasetTestCase
+from llm_compare.pricing import ModelPricing
 from llm_compare.providers import LLMResponse, ProviderError
 from llm_compare.runner import ProviderTarget, run_comparison
 
@@ -121,3 +122,114 @@ def test_run_comparison_does_not_hide_unexpected_exceptions():
 
     with pytest.raises(RuntimeError, match="unexpected bug"):
         run_comparison([DatasetTestCase(id="case", prompt="Prompt.")], [target])
+
+
+def _run_single_result(response, pricing_config=None):
+    provider = Mock()
+    provider.generate.return_value = response
+    target = ProviderTarget(name="openai", model="model-a", provider=provider)
+    test_case = DatasetTestCase(id="case-1", prompt="Explain Python.")
+
+    return run_comparison([test_case], [target], pricing_config)[0]
+
+
+def _complete_pricing_config():
+    return {
+        "openai": {
+            "model-a": ModelPricing(
+                input_per_million=0.1,
+                output_per_million=0.5,
+            )
+        }
+    }
+
+
+def test_run_comparison_estimates_costs_when_pricing_is_available():
+    result = _run_single_result(
+        LLMResponse(
+            provider="openai",
+            model="model-a",
+            text="Python is a programming language",
+            input_tokens=10_000,
+            output_tokens=5_000,
+        ),
+        _complete_pricing_config(),
+    )
+
+    assert result.estimated_cost_usd == pytest.approx(0.0035)
+
+
+def test_run_comparison_returns_none_cost_without_pricing_config():
+    response = LLMResponse(
+        provider="openai",
+        model="model-a",
+        text="Response text",
+        input_tokens=10_000,
+        output_tokens=5_000,
+    )
+
+    result = _run_single_result(response)
+
+    assert result.estimated_cost_usd is None
+
+
+@pytest.mark.parametrize(
+    "pricing_config",
+    [
+        {"gemini": {"model-a": ModelPricing(0.1, 0.5)}},
+        {"openai": {"another-model": ModelPricing(0.1, 0.5)}},
+    ],
+    ids=["missing-provider-pricing", "missing-model-pricing"],
+)
+def test_run_comparison_returns_none_cost_when_matching_pricing_is_missing(
+    pricing_config,
+):
+    response = LLMResponse(
+        provider="openai",
+        model="model-a",
+        text="Response text",
+        input_tokens=10_000,
+        output_tokens=5_000,
+    )
+
+    result = _run_single_result(response, pricing_config)
+
+    assert result.estimated_cost_usd is None
+
+
+@pytest.mark.parametrize(
+    ("input_tokens", "output_tokens"),
+    [(None, 5_000), (10_000, None)],
+    ids=["missing-input-usage", "missing-output-usage"],
+)
+def test_run_comparison_returns_none_cost_when_token_usage_is_missing(
+    input_tokens,
+    output_tokens,
+):
+    response = LLMResponse(
+        provider="openai",
+        model="model-a",
+        text="Response text",
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+    )
+
+    result = _run_single_result(response, _complete_pricing_config())
+
+    assert result.estimated_cost_usd is None
+
+
+def test_run_comparison_returns_none_cost_after_provider_failure():
+    provider = Mock()
+    provider.generate.side_effect = ProviderError("safe provider failure")
+    target = ProviderTarget(name="openai", model="model-a", provider=provider)
+    test_case = DatasetTestCase(id="case-1", prompt="Explain Python.")
+
+    result = run_comparison(
+        [test_case],
+        [target],
+        _complete_pricing_config(),
+    )[0]
+
+    assert result.status == "error"
+    assert result.estimated_cost_usd is None

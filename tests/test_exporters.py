@@ -1,5 +1,8 @@
 import csv
 import json
+from pathlib import Path
+
+import pytest
 
 from llm_compare.exporters import export_csv, export_json
 from llm_compare.providers import LLMResponse
@@ -49,6 +52,7 @@ def test_export_json_writes_successful_results(tmp_path):
     assert exported["response"]["input_tokens"] == 10
     assert exported["response"]["output_tokens"] == 20
 
+
 def test_export_json_preserves_failed_results(tmp_path):
     result = ComparisonResult(
         case_id="case-2",
@@ -77,6 +81,7 @@ def test_export_json_preserves_failed_results(tmp_path):
     assert exported["estimated_cost_usd"] is None
     assert exported["elapsed_seconds"] == 0.75
 
+
 def test_export_json_creates_output_directory(tmp_path):
     result = ComparisonResult(
         case_id="case-1",
@@ -102,6 +107,7 @@ def test_export_json_creates_output_directory(tmp_path):
 
     assert output_path.exists()
     assert output_path.is_file()
+
 
 def test_export_csv_writes_successful_results(tmp_path):
     result = ComparisonResult(
@@ -143,6 +149,7 @@ def test_export_csv_writes_successful_results(tmp_path):
     assert float(exported["estimated_cost_usd"]) == 0.000011
     assert exported["error"] == ""
 
+
 def test_export_csv_preserves_failed_results(tmp_path):
     result = ComparisonResult(
         case_id="case-2",
@@ -172,3 +179,79 @@ def test_export_csv_preserves_failed_results(tmp_path):
     assert exported["output_tokens"] == ""
     assert exported["estimated_cost_usd"] == ""
     assert exported["error"] == "Provider request failed."
+
+
+def test_export_csv_preserves_multiline_response(tmp_path):
+    result = ComparisonResult(
+        case_id="case-3",
+        prompt="Write two lines.",
+        provider="openai",
+        model="model-a",
+        status="success",
+        response=LLMResponse(
+            provider="openai",
+            model="model-a",
+            text="First line.\nSecond line.",
+        ),
+        elapsed_seconds=0.5,
+        error=None,
+    )
+    output_path = tmp_path / "multiline.csv"
+
+    export_csv([result], output_path)
+
+    with output_path.open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+
+    assert rows[0]["response_text"] == "First line.\nSecond line."
+
+
+@pytest.mark.parametrize("format_name", ["json", "csv"])
+def test_exporters_write_empty_result_lists(tmp_path, format_name):
+    output_path = tmp_path / f"empty.{format_name}"
+
+    if format_name == "json":
+        export_json([], output_path)
+        with output_path.open(encoding="utf-8") as file:
+            assert json.load(file) == []
+    else:
+        export_csv([], output_path)
+        with output_path.open(encoding="utf-8", newline="") as file:
+            reader = csv.DictReader(file)
+            assert reader.fieldnames == [
+                "case_id",
+                "prompt",
+                "provider",
+                "model",
+                "status",
+                "response_text",
+                "input_tokens",
+                "output_tokens",
+                "elapsed_seconds",
+                "estimated_cost_usd",
+                "error",
+            ]
+            assert list(reader) == []
+
+
+def test_export_csv_creates_output_directory(tmp_path):
+    output_path = tmp_path / "nested" / "results" / "comparison.csv"
+
+    export_csv([], output_path)
+
+    assert output_path.is_file()
+
+
+@pytest.mark.parametrize("exporter", [export_csv, export_json])
+def test_exporters_propagate_file_writing_errors(monkeypatch, tmp_path, exporter):
+    output_path = tmp_path / "nested" / "results.json"
+
+    def fail_open(self, *args, **kwargs):
+        if self == output_path:
+            raise OSError("disk unavailable")
+        raise AssertionError(f"Unexpected file open: {self}")
+
+    monkeypatch.setattr(Path, "open", fail_open)
+
+    with pytest.raises(OSError, match="disk unavailable"):
+        exporter([], output_path)

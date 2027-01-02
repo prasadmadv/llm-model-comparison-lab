@@ -24,8 +24,11 @@ class OpenAIProvider:
         """Generate a response and normalize its text and token usage."""
         try:
             response = self._client.responses.create(model=model, input=prompt)
-        except APIError:
-            raise ProviderError("The OpenAI request failed.") from None
+        except APIError as exc:
+            status_code = getattr(exc, "status_code", None)
+            status = f" with status code {status_code}" if status_code else ""
+
+            raise ProviderError(f"OpenAI API request failed{status}.") from None
 
         usage = getattr(response, "usage", None)
         return LLMResponse(

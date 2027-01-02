@@ -28,8 +28,12 @@ class GeminiProvider:
                 model=model,
                 contents=prompt,
             )
-        except APIError:
-            raise ProviderError("The Gemini request failed.") from None
+        except APIError as exc:
+            status_code = getattr(exc, "code", None) or getattr(
+                exc, "status_code", None
+            )
+            status = f" with status code {status_code}" if status_code else ""
+            raise ProviderError(f"Gemini API request failed{status}.") from None
 
         usage = getattr(response, "usage_metadata", None)
         return LLMResponse(

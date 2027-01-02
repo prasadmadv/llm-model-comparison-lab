@@ -63,14 +63,14 @@ def test_init_fails_safely_when_api_key_is_missing(monkeypatch):
 
 def test_generate_translates_api_error(monkeypatch):
     class FakeAPIError(Exception):
-        pass
+        code = 503
 
     monkeypatch.setattr(gemini_provider, "APIError", FakeAPIError)
     client = Mock()
     client.models.generate_content.side_effect = FakeAPIError("sensitive details")
     provider = GeminiProvider(client=client)
 
-    with pytest.raises(ProviderError, match="The Gemini request failed") as exc_info:
+    with pytest.raises(ProviderError, match="status code 503") as exc_info:
         provider.generate("Test prompt", "explicit-model")
 
     assert "sensitive details" not in str(exc_info.value)

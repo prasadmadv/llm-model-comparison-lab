@@ -60,14 +60,14 @@ def test_init_fails_safely_when_api_key_is_missing(monkeypatch):
 
 def test_generate_translates_api_error(monkeypatch):
     class FakeAPIError(Exception):
-        pass
+        status_code = 429
 
     monkeypatch.setattr(openai_provider, "APIError", FakeAPIError)
     client = Mock()
-    client.responses.create.side_effect = FakeAPIError("failure details")
+    client.responses.create.side_effect = FakeAPIError("sensitive API key details")
     provider = OpenAIProvider(client=client)
 
-    with pytest.raises(ProviderError, match="The OpenAI request failed") as exc_info:
+    with pytest.raises(ProviderError, match="status code 429") as exc_info:
         provider.generate("Test prompt", "explicit-model")
 
-    assert "failure details" not in str(exc_info.value)
+    assert "sensitive API key details" not in str(exc_info.value)

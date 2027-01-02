@@ -1,4 +1,5 @@
 import json
+from unittest import result
 
 import pytest
 
@@ -101,3 +102,118 @@ def test_missing_pricing_fields_raises_error(tmp_path, missing_pricing_fields):
 
     with pytest.raises(PricingError):
         load_pricing(pricing_file)
+
+
+@pytest.mark.parametrize(
+    "invalid_rate",
+    [
+        "0.4",
+        True,
+        -0.4,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
+)
+def test_invalid_input_pricing_values_raises_error(tmp_path, invalid_rate):
+    pricing_data = {
+        "openai": {
+            "gpt-4.1-mini": {
+                "input_per_million": invalid_rate,
+                "output_per_million": 1.6,
+            }
+        }
+    }
+    pricing_file = tmp_path / "invalid_pricing_values.json"
+    with pricing_file.open("w", encoding="utf-8") as file:
+        json.dump(pricing_data, file)
+
+    with pytest.raises(PricingError):
+        load_pricing(pricing_file)
+
+
+@pytest.mark.parametrize(
+    "invalid_rate",
+    [
+        "0.4",
+        True,
+        -0.4,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
+)
+def test_invalid_output_pricing_values_raises_error(tmp_path, invalid_rate):
+    pricing_data = {
+        "openai": {
+            "gpt-4.1-mini": {
+                "input_per_million": 0.4,
+                "output_per_million": invalid_rate,
+            }
+        }
+    }
+    pricing_file = tmp_path / "invalid_pricing_values.json"
+    with pricing_file.open("w", encoding="utf-8") as file:
+        json.dump(pricing_data, file)
+
+    with pytest.raises(PricingError):
+        load_pricing(pricing_file)
+
+
+@pytest.mark.parametrize(
+    "invalid_provider_model_structures",
+    [
+        {"openai": "not-a-model-dictionary"},
+        {"openai": {"": {"input_per_million": 0.4, "output_per_million": 1.6}}},
+        {"openai": {"gpt-4.1-mini": [0.4, 1.6]}},
+        {"": {"gpt-4.1-mini": {}}},
+    ],
+)
+def test_invalid_provider_model_structures_raises_error(
+    tmp_path, invalid_provider_model_structures
+):
+    pricing_file = tmp_path / "invalid_provider_model_structures.json"
+    with pricing_file.open("w", encoding="utf-8") as file:
+        json.dump(invalid_provider_model_structures, file)
+
+    with pytest.raises(PricingError):
+        load_pricing(pricing_file)
+
+
+def test_load_pricing_supports_multiple_providers_and_models(tmp_path):
+    pricing_data = {
+        "openai": {
+            "gpt-4.1-mini": {
+                "input_per_million": 0.4,
+                "output_per_million": 1.6,
+            },
+            "gpt-6-luna": {
+                "input_per_million": 0.8,
+                "output_per_million": 3.2,
+            },
+        },
+        "gemini": {
+            "gemini-3.5-flash-lite": {
+                "input_per_million": 0.5,
+                "output_per_million": 2.0,
+            }
+        },
+    }
+
+    pricing_file = tmp_path / "multiple_providers_pricing.json"
+    with pricing_file.open("w", encoding="utf-8") as file:
+        json.dump(pricing_data, file)
+
+    result = load_pricing(pricing_file)
+
+    assert "openai" in result
+    assert "gemini" in result
+    assert isinstance(result["openai"]["gpt-4.1-mini"], ModelPricing)
+    assert isinstance(result["openai"]["gpt-6-luna"], ModelPricing)
+    assert isinstance(result["gemini"]["gemini-3.5-flash-lite"], ModelPricing)
+    assert result["openai"]["gpt-4.1-mini"].input_per_million == 0.4
+    assert result["openai"]["gpt-4.1-mini"].output_per_million == 1.6
+    assert result["gemini"]["gemini-3.5-flash-lite"].input_per_million == 0.5
+    assert result["gemini"]["gemini-3.5-flash-lite"].output_per_million == 2.0
+    assert result["openai"]["gpt-6-luna"].input_per_million == 0.8
+    assert result["openai"]["gpt-6-luna"].output_per_million == 3.2

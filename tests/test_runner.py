@@ -233,3 +233,87 @@ def test_run_comparison_returns_none_cost_after_provider_failure():
 
     assert result.status == "error"
     assert result.estimated_cost_usd is None
+
+
+@pytest.mark.parametrize(
+    ("openai_fails", "gemini_fails", "expected_statuses"),
+    [
+        (False, True, ["success", "error"]),
+        (True, False, ["error", "success"]),
+        (True, True, ["error", "error"]),
+    ],
+    ids=["gemini-fails", "openai-fails", "both-fail"],
+)
+def test_run_comparison_preserves_mixed_provider_results(
+    openai_fails, gemini_fails, expected_statuses
+):
+    openai_provider = Mock()
+    gemini_provider = Mock()
+    response = LLMResponse(
+        provider="unused",
+        model="unused",
+        text="Generated response",
+        input_tokens=10_000,
+        output_tokens=5_000,
+    )
+    if openai_fails:
+        openai_provider.generate.side_effect = ProviderError("OpenAI failed")
+    else:
+        openai_provider.generate.return_value = response
+    if gemini_fails:
+        gemini_provider.generate.side_effect = ProviderError("Gemini failed")
+    else:
+        gemini_provider.generate.return_value = response
+    targets = [
+        ProviderTarget(name="openai", model="openai-model", provider=openai_provider),
+        ProviderTarget(name="gemini", model="gemini-model", provider=gemini_provider),
+    ]
+    pricing_config = {
+        "openai": {
+            "openai-model": ModelPricing(input_per_million=0.1, output_per_million=0.5)
+        },
+        "gemini": {
+            "gemini-model": ModelPricing(input_per_million=0.1, output_per_million=0.5)
+        },
+    }
+
+    results = run_comparison(
+        [DatasetTestCase(id="case-1", prompt="Same prompt.")],
+        targets,
+        pricing_config,
+    )
+
+    assert [result.status for result in results] == expected_statuses
+    assert [(result.provider, result.model) for result in results] == [
+        ("openai", "openai-model"),
+        ("gemini", "gemini-model"),
+    ]
+    for result in results:
+        if result.status == "error":
+            assert result.response is None
+            assert result.error is not None
+            assert result.estimated_cost_usd is None
+        else:
+            assert result.response == response
+            assert result.error is None
+            assert result.estimated_cost_usd == pytest.approx(0.0035)
+
+
+def test_failed_case_does_not_stop_subsequent_cases():
+    provider = Mock()
+    provider.generate.side_effect = [
+        ProviderError("first case failed"),
+        LLMResponse("openai", "model-a", "second case succeeded"),
+    ]
+    target = ProviderTarget(name="openai", model="model-a", provider=provider)
+    test_cases = [
+        DatasetTestCase(id="case-1", prompt="First prompt."),
+        DatasetTestCase(id="case-2", prompt="Second prompt."),
+    ]
+
+    results = run_comparison(test_cases, [target])
+
+    assert [result.case_id for result in results] == ["case-1", "case-2"]
+    assert [result.status for result in results] == ["error", "success"]
+    assert results[0].estimated_cost_usd is None
+    assert results[1].response.text == "second case succeeded"

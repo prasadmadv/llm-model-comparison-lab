@@ -8,10 +8,7 @@ from pathlib import Path
 from llm_compare.runner import ComparisonResult
 
 
-def export_json(
-        results: list[ComparisonResult],
-        output_path: Path
-) -> None:
+def export_json(results: list[ComparisonResult], output_path: Path) -> None:
     """Export comparison results to json file."""
     data = [asdict(result) for result in results]
 
@@ -22,10 +19,7 @@ def export_json(
         json.dump(data, file, indent=4)
 
 
-def export_csv(
-        results: list[ComparisonResult],
-        output_path: Path
-) -> None:
+def export_csv(results: list[ComparisonResult], output_path: Path) -> None:
     """Export comparison results to a CSV file."""
 
     fieldnames = [
